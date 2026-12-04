@@ -2,11 +2,13 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Research Across the Globe</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#181d23;color:#edf3f6;font-family:system-ui,sans-serif}main{max-width:1100px;margin:auto;padding:24px 16px;text-align:center}h1{font-size:clamp(24px,4vw,34px);margin:0 0 8px}p{color:#b6c4ce;margin:8px 0}#globe{width:100%;height:clamp(300px,55vw,480px);overflow:hidden;cursor:grab}#controls{display:flex;justify-content:center;flex-wrap:wrap;gap:8px}button{font:inherit;color:inherit;background:#222c35;border:1px solid #53636e;border-radius:6px;padding:9px 13px;cursor:pointer}button:hover,button:focus-visible{background:#354754}button[aria-pressed=true]{border-color:#9cd9ed;background:#30424f}#details{min-height:45px;font-size:14px}small{color:#aebbc5} .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px}
+*{box-sizing:border-box}body{margin:0;background:#191e22;color:#edf3f6;font-family:system-ui,sans-serif}main{max-width:1100px;margin:auto;padding:24px 16px;text-align:center}h1{font-size:clamp(24px,4vw,34px);margin:0 0 8px}p{color:#b6c4ce;margin:8px 0}#globe{width:100%;height:clamp(300px,55vw,440px);overflow:hidden;cursor:grab}#controls{display:flex;justify-content:center;flex-wrap:wrap;gap:8px}button{font:inherit;color:inherit;background:#222c35;border:1px solid #53636e;border-radius:6px;padding:9px 13px;cursor:pointer}button:disabled{opacity:.45;cursor:default}button:hover,button:focus-visible{background:#354754}button[aria-pressed=true]{border-color:#9cd9ed;background:#30424f}#details{min-height:24px;font-size:14px}small{color:#aebbc5} .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px}
 </style></head>
-<body><main><h1>Research Across the Globe</h1><p>Explore my oceanographic expeditions.</p><div id="globe" aria-label="Interactive globe showing research vessel tracks"></div><div id="controls"><button id="reset" aria-pressed="true">All expeditions</button><button id="spin" aria-pressed="false">Rotate globe</button></div><p id="details" role="status">Loading cruise tracks…</p><small>Drag to rotate · Scroll or pinch to zoom · Select an expedition to explore</small></main>
+<body><main><h1>Research Across the Globe</h1><p>Explore the places where I have worked and conducted research.</p><div id="globe" aria-label="Interactive globe showing research vessel tracks"></div><div id="controls"><button id="reset" aria-pressed="true">All locations</button><button id="work" disabled title="Coming soon">Where I’ve worked</button><button id="cruises" aria-pressed="false">Research cruises</button><button id="coastal" disabled title="Coming soon">Coastal fieldwork</button><button id="spin" aria-pressed="false">Rotate globe</button></div><div id="expeditions" style="display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:10px"></div><p id="details" role="status">Loading cruise tracks…</p><small>Drag to rotate · Scroll or pinch to zoom · Select an expedition to explore</small></main>
 <script src="https://cdn.jsdelivr.net/npm/globe.gl"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-array@3/dist/d3-array.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-geo@3/dist/d3-geo.min.js"></script>
 <script>
 (async function(){
  const el=document.getElementById('globe'), details=document.getElementById('details'), controls=document.getElementById('controls');
@@ -16,21 +18,27 @@
  const paths=cruises.flatMap(c=>c.segments.map(coords=>({...c,coords})));
  const worldResponse=await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json'); if(!worldResponse.ok)throw Error('World boundaries unavailable');
  const world=await worldResponse.json();
- const countries=topojson.feature(world,world.objects.countries).features;
- const globe=new Globe(el)
-  .polygonsData(countries).polygonCapColor(()=> '#58636a').polygonSideColor(()=> '#58636a').polygonStrokeColor(()=> '#34434d').polygonAltitude(0.001).polygonsTransitionDuration(0)
+ const countries=topojson.feature(world,world.objects.countries);
+ // Paint geography on a continuous equirectangular texture, avoiding 3D polygon holes.
+ const canvas=document.createElement('canvas');canvas.width=4096;canvas.height=2048;
+ const ctx=canvas.getContext('2d');ctx.fillStyle='#172b39';ctx.fillRect(0,0,canvas.width,canvas.height);
+ const projection=d3.geoEquirectangular().scale(canvas.width/(2*Math.PI)).translate([canvas.width/2,canvas.height/2]);
+ const paint=d3.geoPath(projection,ctx);
+ ctx.beginPath();paint(countries);ctx.fillStyle='#58636a';ctx.fill();
+ ctx.beginPath();paint(topojson.mesh(world,world.objects.countries,(a,b)=>a!==b));ctx.strokeStyle='#34434d';ctx.lineWidth=1.4;ctx.stroke();
+ const globe=new Globe(el).globeImageUrl(canvas.toDataURL('image/png'))
  .backgroundColor('rgba(0,0,0,0)').showAtmosphere(false)
  .width(el.clientWidth).height(el.clientHeight)
  .pathsData(paths).pathPoints('coords').pathPointLat(p=>p[0]).pathPointLng(p=>p[1])
- .pathPointAlt(0.006).pathColor(d=>d.color).pathStroke(0.12).pathLabel(d=>`${d.name}<br>${d.dates}`)
+ .pathPointAlt(0.018).pathColor(d=>d.color).pathStroke(0.65).pathLabel(d=>`${d.name}<br>${d.dates}`)
  .onPathClick(d=>select(d.name));
- globe.globeMaterial().color.set('#172b39'); globe.globeMaterial().shininess=0;
+ globe.globeMaterial().color.set('#ffffff'); globe.globeMaterial().shininess=0;
  const orbit=globe.controls();orbit.autoRotate=false;orbit.autoRotateSpeed=0.35;
  const spin=document.getElementById('spin');function setSpin(v){orbit.autoRotate=v;spin.setAttribute('aria-pressed',String(v));spin.textContent=v?'Pause rotation':'Rotate globe'}
  spin.onclick=()=>setSpin(!orbit.autoRotate);orbit.addEventListener('start',()=>setSpin(false));
- function select(name){setSpin(false);const c=cruises.find(x=>x.name===name);globe.pathsData(c?paths.filter(x=>x.name===name):paths);const v=c?c.view:[27,-25,2.0];globe.pointOfView({lat:v[0],lng:v[1],altitude:v[2]},1000);details.textContent=c?`${c.name} · ${c.dates}`:'Daily recorded positions · connecting lines approximate travel · '+cruises.length+' expeditions';controls.querySelectorAll('[data-cruise]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.cruise===name)));document.getElementById('reset').setAttribute('aria-pressed',String(!c));}
- cruises.forEach(c=>{const b=document.createElement('button');b.dataset.cruise=c.name;b.setAttribute('aria-pressed','false');const dot=document.createElement('span');dot.className='dot';dot.style.background=c.color;b.append(dot,document.createTextNode(c.name));controls.insertBefore(b,spin);b.onclick=()=>select(c.name)});
- document.getElementById('reset').onclick=()=>select('');new ResizeObserver(()=>{globe.width(el.clientWidth).height(el.clientHeight)}).observe(el);select('');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)setSpin(true);
+ function select(name){setSpin(false);const c=cruises.find(x=>x.name===name);globe.pathsData(c?paths.filter(x=>x.name===name):paths);const v=c?[c.view[0],c.view[1],c.name.includes("BioSWOT")?0.65:2.5]:[27,-25,2.8];globe.pointOfView({lat:v[0],lng:v[1],altitude:v[2]},1000);details.textContent=c?`${c.name} · ${c.dates}`:'Daily recorded positions · connecting lines approximate travel · '+cruises.length+' expeditions';document.querySelectorAll('[data-cruise]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.cruise===name)));document.getElementById('reset').setAttribute('aria-pressed',String(!c));}
+ cruises.forEach(c=>{const b=document.createElement('button');b.dataset.cruise=c.name;b.setAttribute('aria-pressed','false');const dot=document.createElement('span');dot.className='dot';dot.style.background=c.color;b.append(dot,document.createTextNode(c.name));document.getElementById("expeditions").append(b);b.onclick=()=>select(c.name)});
+ document.getElementById('reset').onclick=()=>{select('');document.getElementById('cruises').setAttribute('aria-pressed','false')};document.getElementById('cruises').onclick=()=>{select('');document.getElementById('cruises').setAttribute('aria-pressed','true');document.getElementById('reset').setAttribute('aria-pressed','false')};new ResizeObserver(()=>{globe.width(el.clientWidth).height(el.clientHeight)}).observe(el);select('');
  }catch(e){details.textContent='Unable to load globe: '+e.message;console.error(e)}
 })();
 </script></body></html>
