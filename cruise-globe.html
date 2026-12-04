@@ -3,8 +3,10 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Research Across the Globe</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#191e22;color:#edf3f6;font-family:system-ui,sans-serif}main{max-width:1100px;margin:auto;padding:24px 16px;text-align:center}h1{font-size:clamp(24px,4vw,34px);margin:0 0 8px}p{color:#b6c4ce;margin:8px 0}#globe{width:100%;height:clamp(300px,55vw,440px);overflow:hidden;cursor:grab}#controls{display:flex;justify-content:center;flex-wrap:wrap;gap:8px}button{font:inherit;color:inherit;background:#222c35;border:1px solid #53636e;border-radius:6px;padding:9px 13px;cursor:pointer}button:disabled{opacity:.45;cursor:default}button:hover,button:focus-visible{background:#354754}button[aria-pressed=true]{border-color:#9cd9ed;background:#30424f}#details{min-height:24px;font-size:14px}small{color:#aebbc5} .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px}
+
+.site-tag{display:flex;align-items:center;gap:6px;pointer-events:none;white-space:nowrap;text-align:left;transform:translate(5px,-50%);font:12px Arial,sans-serif}.site-tag .pin{width:9px;height:9px;border-radius:50%;background:var(--pin);box-shadow:0 0 0 3px #191e22aa;flex:none}.site-tag .sign{background:#252b30ed;border:1px solid var(--pin);border-radius:5px;padding:5px 7px;color:#f5f7f8;box-shadow:0 2px 6px #0005}.site-tag small{display:block;font-size:10px;margin-top:2px}.site-tag.left{flex-direction:row-reverse;transform:translate(calc(-100% - 5px),-50%)}
 </style></head>
-<body><main><h1>Research Across the Globe</h1><p>Explore the places where I have worked and conducted research.</p><div id="globe" aria-label="Interactive globe showing research vessel tracks"></div><div id="controls"><button id="reset" aria-pressed="true">All locations</button><button id="work" disabled title="Coming soon">Where I’ve worked</button><button id="cruises" aria-pressed="false">Research cruises</button><button id="coastal" disabled title="Coming soon">Coastal fieldwork</button><button id="spin" aria-pressed="false">Rotate globe</button></div><div id="expeditions" style="display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:10px"></div><p id="details" role="status">Loading cruise tracks…</p><small>Drag to rotate · Scroll or pinch to zoom · Select an expedition to explore</small></main>
+<body><main><h1>Research Across the Globe</h1><p>Explore the places where I have worked and conducted research.</p><div id="globe" aria-label="Interactive globe showing research tracks and fieldwork locations"></div><div id="controls"><button id="reset" aria-pressed="true">All locations</button><button id="work" aria-pressed="false">Where I’ve worked</button><button id="cruises" aria-pressed="false">Research cruises</button><button id="coastal" aria-pressed="false">Coastal fieldwork</button><button id="fresh" aria-pressed="false">Freshwater &amp; river plumes</button><button id="spin" aria-pressed="false">Rotate globe</button></div><div id="expeditions" style="display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:10px"></div><p id="details" role="status">Loading research locations…</p><small>Drag to rotate · Scroll or pinch to zoom · Select an expedition to explore</small></main>
 <script src="https://cdn.jsdelivr.net/npm/globe.gl"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/d3-array@3/dist/d3-array.min.js"></script>
@@ -14,7 +16,7 @@
  const el=document.getElementById('globe'), details=document.getElementById('details'), controls=document.getElementById('controls');
  try {
  const response=await fetch('./cruise-tracks.json'); if(!response.ok)throw Error('Track file not found');
- const cruises=await response.json();
+ const {cruises,markers}=await response.json();
  const paths=cruises.flatMap(c=>c.segments.map(coords=>({...c,coords})));
  const worldResponse=await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json'); if(!worldResponse.ok)throw Error('World boundaries unavailable');
  const world=await worldResponse.json();
@@ -31,14 +33,21 @@
  .width(el.clientWidth).height(el.clientHeight)
  .pathsData(paths).pathPoints('coords').pathPointLat(p=>p[0]).pathPointLng(p=>p[1])
  .pathPointAlt(0.018).pathColor(d=>d.color).pathStroke(0.65).pathLabel(d=>`${d.name}<br>${d.dates}`)
- .onPathClick(d=>select(d.name));
+ .onPathClick(d=>select('cruises',d.name))
+ .htmlElementsData([]).htmlLat('lat').htmlLng('lng').htmlAltitude(0.008)
+ .htmlElement(d=>{const tag=document.createElement('div');tag.className='site-tag'+(['work'].includes(d.category)&&['NOAA Fisheries – Alaska Region','Cabrillo Marine Aquarium'].includes(d.name)?' left':'');tag.style.setProperty('--pin',d.color);const pin=document.createElement('span');pin.className='pin';const sign=document.createElement('span');sign.className='sign';const name=document.createElement('strong');name.textContent=d.name;const sub=document.createElement('small');sub.textContent=d.subtitle;sign.append(name,sub);tag.append(pin,sign);return tag;});
  globe.globeMaterial().color.set('#ffffff'); globe.globeMaterial().shininess=0;
  const orbit=globe.controls();orbit.autoRotate=false;orbit.autoRotateSpeed=0.35;
  const spin=document.getElementById('spin');function setSpin(v){orbit.autoRotate=v;spin.setAttribute('aria-pressed',String(v));spin.textContent=v?'Pause rotation':'Rotate globe'}
  spin.onclick=()=>setSpin(!orbit.autoRotate);orbit.addEventListener('start',()=>setSpin(false));
- function select(name){setSpin(false);const c=cruises.find(x=>x.name===name);globe.pathsData(c?paths.filter(x=>x.name===name):paths);const v=c?[c.view[0],c.view[1],c.name.includes("BioSWOT")?0.65:2.5]:[27,-25,2.8];globe.pointOfView({lat:v[0],lng:v[1],altitude:v[2]},1000);details.textContent=c?`${c.name} · ${c.dates}`:'Daily recorded positions · connecting lines approximate travel · '+cruises.length+' expeditions';document.querySelectorAll('[data-cruise]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.cruise===name)));document.getElementById('reset').setAttribute('aria-pressed',String(!c));}
- cruises.forEach(c=>{const b=document.createElement('button');b.dataset.cruise=c.name;b.setAttribute('aria-pressed','false');const dot=document.createElement('span');dot.className='dot';dot.style.background=c.color;b.append(dot,document.createTextNode(c.name));document.getElementById("expeditions").append(b);b.onclick=()=>select(c.name)});
- document.getElementById('reset').onclick=()=>{select('');document.getElementById('cruises').setAttribute('aria-pressed','false')};document.getElementById('cruises').onclick=()=>{select('');document.getElementById('cruises').setAttribute('aria-pressed','true');document.getElementById('reset').setAttribute('aria-pressed','false')};new ResizeObserver(()=>{globe.width(el.clientWidth).height(el.clientHeight)}).observe(el);select('');
+ const categories={reset:'All locations',work:'Where I’ve worked',cruises:'Research cruises',coastal:'Coastal fieldwork',fresh:'Freshwater & river plumes'};
+ const exp=document.getElementById('expeditions');
+ function select(category,name){setSpin(false);const c=cruises.find(x=>x.name===name);const showCruises=category==='reset'||category==='cruises';globe.pathsData(showCruises?(c?paths.filter(x=>x.name===name):paths):[]);globe.htmlElementsData(category==='reset'?markers:markers.filter(x=>x.category===category));exp.style.display=showCruises?'flex':'none';
+ const v=c?c.view:category==='reset'?[27,-65,2.8]:null;if(v)globe.pointOfView({lat:v[0],lng:v[1],altitude:v[2]},1000);
+ details.textContent=c?`${c.name} · ${c.dates}`:category==='reset'?`${cruises.length} expeditions · ${markers.length} locations`:category==='cruises'?'Daily recorded positions · connecting lines approximate travel':categories[category]+' · '+markers.filter(x=>x.category===category).length+' locations';
+ Object.keys(categories).forEach(k=>document.getElementById(k).setAttribute('aria-pressed',String(k===category)));document.querySelectorAll('[data-cruise]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.cruise===name)));}
+ cruises.forEach(c=>{const b=document.createElement('button');b.dataset.cruise=c.name;b.setAttribute('aria-pressed','false');const dot=document.createElement('span');dot.className='dot';dot.style.background=c.color;b.append(dot,document.createTextNode(c.name));exp.append(b);b.onclick=()=>select('cruises',c.name)});
+ Object.keys(categories).forEach(k=>document.getElementById(k).onclick=()=>select(k));new ResizeObserver(()=>{globe.width(el.clientWidth).height(el.clientHeight)}).observe(el);select('reset');
  }catch(e){details.textContent='Unable to load globe: '+e.message;console.error(e)}
 })();
 </script></body></html>
